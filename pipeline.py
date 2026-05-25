@@ -41,37 +41,43 @@ def main():
     buffett_by_ticker = {}
 
     # 1. Fetch + compute + per-ticker Claude calls
+    # Each ticker is fully isolated — any single failure logs and is skipped.
     for section_name, holdings in cfg.UNIVERSE.items():
         section_cards = []
         for h in holdings:
             t = h["ticker"]
             try:
-                q = prov.get_quote(t)
-                f = prov.get_fundamentals(t)
-                news = prov.get_news(t, limit=8)
-                fin = prov.get_financials(t)
+                try:
+                    q = prov.get_quote(t)
+                    f = prov.get_fundamentals(t)
+                    news = prov.get_news(t, limit=8)
+                    fin = prov.get_financials(t)
+                except Exception as e:
+                    print(f"  ! {t} fetch failed: {type(e).__name__}: {e}")
+                    q, f, news, fin = None, {}, [], None
+
+                sector = (f or {}).get("sector") or section_name
+                card = compute.build_card(t, h["name"], sector, q, f, cfg.SCREEN_RULES)
+
+                derived = financials.derive(fin)
+                derived_by_ticker[t] = derived
+                news_by_ticker[t] = news
+
+                card["insights"] = insights.per_ticker_insights(card, news, cfg)
+
+                if derived:
+                    fin_text = financials.format_for_claude(card, derived)
+                    buffett_by_ticker[t] = insights.buffett_analysis(card, fin_text, derived, cfg)
+                else:
+                    buffett_by_ticker[t] = None
+
+                section_cards.append(card)
+                all_cards.append(card)
+                status = "done" if (q and q.price is not None) else "no data"
+                print(f"  · {t:10s} {status}")
             except Exception as e:
-                print(f"  ! {t}: {type(e).__name__}: {e}")
-                q, f, news, fin = None, {}, [], None
-
-            sector = (f or {}).get("sector") or section_name
-            card = compute.build_card(t, h["name"], sector, q, f, cfg.SCREEN_RULES)
-
-            derived = financials.derive(fin)
-            derived_by_ticker[t] = derived
-            news_by_ticker[t] = news
-
-            card["insights"] = insights.per_ticker_insights(card, news, cfg)
-
-            if derived:
-                fin_text = financials.format_for_claude(card, derived)
-                buffett_by_ticker[t] = insights.buffett_analysis(card, fin_text, derived, cfg)
-            else:
-                buffett_by_ticker[t] = None
-
-            section_cards.append(card)
-            all_cards.append(card)
-            print(f"  · {t:10s} done")
+                # Catch-all so one bad ticker can't kill the whole run
+                print(f"  !! {t} CRASHED: {type(e).__name__}: {e}")
 
         sections.append((section_name, section_cards))
 

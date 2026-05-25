@@ -165,12 +165,27 @@ def _call(client, model, system, user, max_tokens):
     return next((b.text for b in resp.content if b.type == "text"), "").strip()
 
 
+def _fmt(value, spec=""):
+    """Format with a spec, but render None as an em-dash instead of crashing."""
+    if value is None:
+        return "—"
+    try:
+        return format(value, spec)
+    except (TypeError, ValueError):
+        return str(value)
+
+
 def per_ticker_insights(card, news, cfg):
     """Produce news digest + bull/bear frame for one ticker."""
     if not cfg.CLAUDE.get("enabled", True):
         return _disabled_card()
     if os.environ.get("MOCK") == "1":
         return _mock_card(card["ticker"], card.get("change_pct"))
+
+    # If we have no usable quote at all, skip the spend — Claude can't say much
+    if card.get("price") is None and card.get("pe") is None:
+        return {"news": "(no market data available for this ticker)",
+                "bull_bear": "(no market data available for this ticker)"}
 
     client = _make_client()
     if client is None:
@@ -185,10 +200,10 @@ Recent headlines:
 {headlines}"""
 
     bb_user = f"""Ticker: {card['ticker']} — {card['name']}
-Price: {card['currency']} {card.get('price')}  ({card.get('change_pct'):+.2f}% today)
-52w range: {card.get('low_52w')} — {card.get('high_52w')}
-P/E (trailing): {card.get('pe')}  ·  P/E (fwd): {card.get('pe_forward')}
-Net margin: {card.get('margin_net')}%  ·  ROE: {card.get('roe')}%
+Price: {card.get('currency') or ''} {_fmt(card.get('price'), ',.2f')}  ({_fmt(card.get('change_pct'), '+.2f')}% today)
+52w range: {_fmt(card.get('low_52w'), ',.2f')} — {_fmt(card.get('high_52w'), ',.2f')}
+P/E (trailing): {_fmt(card.get('pe'), '.1f')}  ·  P/E (fwd): {_fmt(card.get('pe_forward'), '.1f')}
+Net margin: {_fmt(card.get('margin_net'), '.1f')}%  ·  ROE: {_fmt(card.get('roe'), '.1f')}%
 Recent headlines:
 {headlines}"""
 
