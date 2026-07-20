@@ -3,8 +3,10 @@ name: weekly-dashboard
 # Runs every Sunday at 18:00 UTC (~20:00 Berlin in summer / 19:00 winter).
 # Adjust the cron below to your preferred time. Cron is always UTC.
 on:
-  schedule:
-    - cron: "0 18 * * 0"      # Sundays — fresh research before Monday open
+  # Descheduled 2026-07-20 to reserve Anthropic API quota for the family
+  # expense planner. Uncomment the block below to resume weekly runs.
+  # schedule:
+  #   - cron: "0 18 * * 0"    # Sundays — fresh research before Monday open
   workflow_dispatch: {}        # lets you trigger a run manually from the Actions tab
 
 permissions:
